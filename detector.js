@@ -1,12 +1,5 @@
-/* =============================================
-   detector.js - EcoScan Real AI Detection
-   Loads YOLO TFJS model and runs inference
-   ============================================= */
-
-// Model path (relative to index.html)
 const MODEL_PATH = "tfjs/model.json";
 
-// Class names - harus match dengan wasteHandlingTips keys & metadata.yaml
 const CLASS_NAMES = [
   "cloth_recycle",
   "glass_recycle",
@@ -18,14 +11,11 @@ const CLASS_NAMES = [
   "plastic_recycle",
 ];
 
-// Confidence threshold
 const CONFIDENCE_THRESHOLD = 0.35;
 
 let model = null;
 let modelLoading = false;
 let modelLoadCallbacks = [];
-
-// ==================== MODEL LOADING ====================
 
 async function loadModel() {
   if (model) return model;
@@ -41,7 +31,6 @@ async function loadModel() {
     model = await tf.loadGraphModel(MODEL_PATH);
     console.log("[EcoScan] Model loaded successfully");
 
-    // Warm up
     const dummy = tf.zeros([1, 640, 640, 3]);
     const result = await model.executeAsync(dummy);
     const warmResult = Array.isArray(result) ? result : [result];
@@ -60,15 +49,12 @@ async function loadModel() {
   }
 }
 
-// ==================== IMAGE PREPROCESSING ====================
-
 function preprocessImage(imageElement) {
   const targetSize = 640;
 
   const imgW = imageElement.naturalWidth || imageElement.width;
   const imgH = imageElement.naturalHeight || imageElement.height;
 
-  // Scale untuk letterbox (maintain aspect ratio)
   const scale = Math.min(targetSize / imgW, targetSize / imgH);
   const newW = Math.round(imgW * scale);
   const newH = Math.round(imgH * scale);
@@ -81,14 +67,11 @@ function preprocessImage(imageElement) {
   canvas.height = targetSize;
   const ctx = canvas.getContext("2d");
 
-  // Gray fill (letterbox)
   ctx.fillStyle = "#727272";
   ctx.fillRect(0, 0, targetSize, targetSize);
 
-  // Draw image centered
   ctx.drawImage(imageElement, padX, padY, newW, newH);
 
-  // Convert to tensor [1, 640, 640, 3], normalized [0, 1]
   const tensor = tf.browser
     .fromPixels(canvas)
     .toFloat()
@@ -104,17 +87,6 @@ function preprocessImage(imageElement) {
   };
 }
 
-// ==================== POST-PROCESSING ====================
-
-/**
- * Proses output model menjadi array deteksi.
- *
- * Output model Identity:0 adalah ConcatV2 dari [boxes, scores, class_ids].
- * Format per deteksi: [x1, y1, x2, y2, confidence, class_id]
- * Coordinates dalam pixel space (0-640) dari padded image.
- *
- * Shape bisa [1, 300, 6] atau [1, 6, 300].
- */
 function postprocessOutput(outputTensor, preprocInfo) {
   const { padding, scale, originalWidth, originalHeight } = preprocInfo;
   const { padX, padY } = padding;
@@ -122,36 +94,30 @@ function postprocessOutput(outputTensor, preprocInfo) {
   const shape = outputTensor.shape;
   console.log("[EcoScan] Raw output shape:", shape);
 
-  // --- Debug: print beberapa nilai pertama ---
   const debugData = outputTensor.dataSync().slice(0, 18);
   console.log(
     "[EcoScan] First 18 values:",
     Array.from(debugData).map((v) => v.toFixed(4)),
   );
 
-  // --- Normalisasi shape ke [N, 6] ---
   let dataArr;
   let numDetections;
 
   if (shape.length === 3 && shape[0] === 1) {
-    // Bisa [1, N, 6] atau [1, 6, N]
-    const s2 = shape[1]; // N or 6
-    const s3 = shape[2]; // 6 or N
+    const s2 = shape[1];
+    const s3 = shape[2];
 
     if (s3 === 6) {
-      // Shape [1, N, 6] -> [N, 6]
       numDetections = s2;
       dataArr = outputTensor.dataSync();
     } else if (s2 === 6) {
-      // Shape [1, 6, N] -> [N, 6] with transpose
       numDetections = s3;
-      const squeezed = outputTensor.squeeze([0]); // [6, N]
-      const transposed = squeezed.transpose(); // [N, 6]
+      const squeezed = outputTensor.squeeze([0]);
+      const transposed = squeezed.transpose();
       dataArr = transposed.dataSync();
       squeezed.dispose();
       transposed.dispose();
     } else {
-      // Unknown, treat as [1, N, 6] by reshaping
       numDetections = shape[1];
       dataArr = outputTensor.dataSync();
       console.warn(
@@ -160,11 +126,9 @@ function postprocessOutput(outputTensor, preprocInfo) {
       );
     }
   } else if (shape.length === 2 && shape[1] === 6) {
-    // [N, 6]
     numDetections = shape[0];
     dataArr = outputTensor.dataSync();
   } else {
-    // Fallback: try to reshape to [-1, 6]
     const reshaped = outputTensor.reshape([-1, 6]);
     numDetections = reshaped.shape[0];
     dataArr = reshaped.dataSync();
@@ -177,7 +141,6 @@ function postprocessOutput(outputTensor, preprocInfo) {
   for (let i = 0; i < numDetections; i++) {
     const baseIdx = i * 6;
 
-    // Format: [x1, y1, x2, y2, confidence, class_id]
     const x1 = dataArr[baseIdx];
     const y1 = dataArr[baseIdx + 1];
     const x2 = dataArr[baseIdx + 2];
@@ -185,17 +148,14 @@ function postprocessOutput(outputTensor, preprocInfo) {
     const confidence = dataArr[baseIdx + 4];
     const classId = Math.round(dataArr[baseIdx + 5]);
 
-    // Skip low confidence
     if (confidence < CONFIDENCE_THRESHOLD) continue;
     if (classId < 0 || classId >= CLASS_NAMES.length) continue;
 
-    // Konversi dari padded 640x640 space ke original image coordinates
     const origX1 = (x1 - padX) / scale;
     const origY1 = (y1 - padY) / scale;
     const origX2 = (x2 - padX) / scale;
     const origY2 = (y2 - padY) / scale;
 
-    // Clamp ke image bounds
     const clampX1 = Math.max(0, Math.min(originalWidth, origX1));
     const clampY1 = Math.max(0, Math.min(originalHeight, origY1));
     const clampX2 = Math.max(0, Math.min(originalWidth, origX2));
@@ -224,17 +184,13 @@ function postprocessOutput(outputTensor, preprocInfo) {
   return detections;
 }
 
-// ==================== MAIN DETECTION FUNCTION ====================
-
 async function detect(imageElement) {
   const loadedModel = await loadModel();
 
-  // Preprocess
   const { tensor, ...preprocInfo } = preprocessImage(imageElement);
 
   let output;
   try {
-    // Run inference - executeAsync returns first output (Identity:0)
     output = await loadedModel.executeAsync(tensor);
   } catch (err) {
     console.error("[EcoScan] Inference error:", err);
@@ -242,7 +198,6 @@ async function detect(imageElement) {
     throw err;
   }
 
-  // output bisa berupa tensor tunggal atau array tensor
   let outputTensor;
   if (Array.isArray(output)) {
     outputTensor = output[0];
@@ -253,31 +208,24 @@ async function detect(imageElement) {
     outputTensor = output;
   }
 
-  // Post-process dengan debug
   const detections = postprocessOutput(outputTensor, preprocInfo);
 
-  // Clean up
   outputTensor.dispose();
   tensor.dispose();
 
-  // Sort by confidence descending
   detections.sort((a, b) => b.confidence - a.confidence);
 
   return detections;
 }
 
-// ==================== DRAW DETECTIONS ON CANVAS ====================
-
 function drawDetections(canvas, imageElement, detections) {
   const ctx = canvas.getContext("2d");
 
-  // Clear canvas
   ctx.clearRect(0, 0, canvas.width, canvas.height);
 
   const displayW = canvas.width;
   const displayH = canvas.height;
 
-  // Scale dari original image size ke display size
   const origW = imageElement.naturalWidth || imageElement.width;
   const origH = imageElement.naturalHeight || imageElement.height;
   const scaleX = displayW / origW;
@@ -304,12 +252,10 @@ function drawDetections(canvas, imageElement, detections) {
     const tip = getWasteHandling(det.className);
     const label = `${tip.icon} ${tip.title} ${(det.confidence * 100).toFixed(1)}%`;
 
-    // Draw box
     ctx.strokeStyle = color;
     ctx.lineWidth = 3;
     ctx.strokeRect(x, y, w, h);
 
-    // Draw label background
     ctx.font = "bold 14px Inter, sans-serif";
     const textMetrics = ctx.measureText(label);
     const textH = 22;
@@ -317,7 +263,6 @@ function drawDetections(canvas, imageElement, detections) {
     ctx.fillStyle = color;
     ctx.fillRect(x, y - textH, textW, textH);
 
-    // Draw label text
     ctx.fillStyle = "#fff";
     ctx.fillText(label, x + 5, y - 6);
   });

@@ -1,9 +1,3 @@
-/* =============================================
-   app.js - EcoScan Main Application Logic
-   Pure JavaScript · No frameworks
-   ============================================= */
-
-// --- DOM References ---
 const uploadZone = document.getElementById("uploadZone");
 const imageInput = document.getElementById("imageInput");
 const uploadBtn = document.getElementById("uploadBtn");
@@ -31,22 +25,25 @@ const newScanBtn = document.getElementById("newScanBtn");
 const guidesGrid = document.getElementById("guidesGrid");
 const navToggle = document.getElementById("navToggle");
 const navLinks = document.getElementById("navLinks");
+const cameraBtn = document.getElementById("cameraBtn");
+const cameraView = document.getElementById("cameraView");
+const cameraVideo = document.getElementById("cameraVideo");
+const captureBtn = document.getElementById("captureBtn");
+const closeCameraBtn = document.getElementById("closeCameraBtn");
 
-// ==================== STATE ====================
+let cameraStream = null;
+
 let selectedFile = null;
 let scanHistory = [];
 let totalScans = 0;
-let allDetections = []; // all detections from current/clicked scan
-let selectedDetectIdx = 0; // index of currently shown detection
+let allDetections = [];
+let selectedDetectIdx = 0;
 
-// Confidence text variations
 const confidencePhrases = [
   "Tingkat keyakinan tinggi — AI sangat yakin dengan hasil ini.",
   "Analisis selesai dengan akurasi tinggi.",
   "AI mendeteksi material dengan keyakinan di atas 95%.",
 ];
-
-// ==================== UPLOAD LOGIC ====================
 
 uploadZone.addEventListener("click", () => imageInput.click());
 
@@ -60,7 +57,6 @@ imageInput.addEventListener("change", (e) => {
   if (file) handleFileSelect(file);
 });
 
-// Drag & drop
 uploadZone.addEventListener("dragover", (e) => {
   e.preventDefault();
   uploadZone.classList.add("drag-over");
@@ -87,6 +83,65 @@ changeImageBtn.addEventListener("click", () => {
   predictBtn.disabled = true;
 });
 
+// ==================== CAMERA ====================
+
+cameraBtn.addEventListener("click", async (e) => {
+  e.stopPropagation();
+  try {
+    cameraStream = await navigator.mediaDevices.getUserMedia({
+      video: {
+        facingMode: "environment",
+        width: { ideal: 1920 },
+        height: { ideal: 1080 },
+      },
+      audio: false,
+    });
+    cameraVideo.srcObject = cameraStream;
+    uploadZone.style.display = "none";
+    uploadPreview.style.display = "none";
+    cameraView.style.display = "block";
+  } catch (err) {
+    console.error("[EcoScan] Camera error:", err);
+    showToast(
+      "Gagal mengakses kamera. Periksa izin kamera atau gunakan fitur upload.",
+    );
+  }
+});
+
+captureBtn.addEventListener("click", () => {
+  const canvas = document.createElement("canvas");
+  canvas.width = cameraVideo.videoWidth;
+  canvas.height = cameraVideo.videoHeight;
+  const ctx = canvas.getContext("2d");
+  ctx.drawImage(cameraVideo, 0, 0);
+
+  canvas.toBlob(
+    (blob) => {
+      const file = new File([blob], "camera_photo.jpg", { type: "image/jpeg" });
+      handleFileSelect(file);
+    },
+    "image/jpeg",
+    0.9,
+  );
+
+  stopCamera();
+});
+
+closeCameraBtn.addEventListener("click", () => {
+  stopCamera();
+  uploadZone.style.display = "block";
+  cameraView.style.display = "none";
+});
+
+function stopCamera() {
+  if (cameraStream) {
+    cameraStream.getTracks().forEach((track) => track.stop());
+    cameraStream = null;
+  }
+  cameraVideo.srcObject = null;
+  cameraView.style.display = "none";
+}
+
 function handleFileSelect(file) {
   selectedFile = file;
   const reader = new FileReader();
@@ -99,21 +154,15 @@ function handleFileSelect(file) {
   reader.readAsDataURL(file);
 }
 
-// ==================== RENDER RESULT HELPER ====================
-
-/** Render all waste handling info into the result panel */
 function renderWasteResult(result) {
   resultIcon.textContent = result.icon;
   resultTitle.textContent = result.title;
   resultAction.textContent = result.action;
 
-  // Description
   resultDescription.textContent = result.description || "";
 
-  // Detail / penjelasan
   resultDetail.textContent = result.detail || "";
 
-  // Step by step
   stepList.innerHTML = "";
   if (result.stepByStep) {
     result.stepByStep.forEach((step) => {
@@ -123,13 +172,10 @@ function renderWasteResult(result) {
     });
   }
 
-  // Why important
   resultWhyImportant.textContent = result.whyImportant || "";
 
-  // Fun fact
   resultFunFact.textContent = result.funFact || "";
 
-  // Do list
   doList.innerHTML = "";
   if (result.do) {
     result.do.forEach((item) => {
@@ -139,7 +185,6 @@ function renderWasteResult(result) {
     });
   }
 
-  // Don't list
   dontList.innerHTML = "";
   if (result.dont) {
     result.dont.forEach((item) => {
@@ -150,9 +195,6 @@ function renderWasteResult(result) {
   }
 }
 
-// ==================== MULTI OBJECT CARDS ====================
-
-/** Generate unique color for each card based on index */
 const detectColors = [
   "#2d5a27",
   "#e6194b",
@@ -171,12 +213,10 @@ const detectColors = [
   "#000075",
 ];
 
-/** Render multi-detect cards — kelompokkan per jenis unik */
 function renderMultiDetectCards(detections, activeIdx) {
   allDetections = detections;
   selectedDetectIdx = activeIdx;
 
-  // Group by unique className, keep highest confidence per class
   const classMap = new Map();
   detections.forEach((det) => {
     if (
@@ -202,7 +242,6 @@ function renderMultiDetectCards(detections, activeIdx) {
     const color = detectColors[idx % detectColors.length];
     const conf = (det.confidence * 100).toFixed(1);
 
-    // Count how many of this class in original detections
     const count = detections.filter(
       (d) => d.className === det.className,
     ).length;
@@ -219,12 +258,10 @@ function renderMultiDetectCards(detections, activeIdx) {
       <span class="multi-card-badge" style="background:${color}">#${idx + 1}</span>
     `;
     card.addEventListener("click", () => {
-      // Find index of first detection with this className
       const firstIdx = allDetections.findIndex(
         (d) => d.className === det.className,
       );
       if (firstIdx >= 0) selectDetection(firstIdx);
-      // Update active card highlight
       document
         .querySelectorAll(".multi-card")
         .forEach((c) => c.classList.remove("active"));
@@ -234,7 +271,6 @@ function renderMultiDetectCards(detections, activeIdx) {
   });
 }
 
-/** Show a specific detection's info in the guide panel */
 function selectDetection(index) {
   if (!allDetections || index < 0 || index >= allDetections.length) return;
   selectedDetectIdx = index;
@@ -243,18 +279,14 @@ function selectDetection(index) {
   const result = getWasteHandling(det.className);
   const confidence = (det.confidence * 100).toFixed(1);
 
-  // Update main label
   resultIcon.textContent = result.icon;
   resultTitle.textContent = result.title;
   resultAction.textContent = result.action;
   resultConfidence.textContent = `Akurasi: ${confidence}%`;
 
-  // Update guide panel
   renderWasteResult(result);
 }
 
-// ==================== CANVAS OVERLAY FOR BBOX ====================
-// Add a canvas on top of result image for drawing bounding boxes
 const resultImageContainer = document.querySelector(".result-image-card");
 let resultCanvas = document.getElementById("resultCanvas");
 if (!resultCanvas) {
@@ -272,31 +304,23 @@ if (!resultCanvas) {
   resultImageContainer.insertBefore(resultCanvas, resultImage.nextSibling);
 }
 
-// ==================== PREDICT / ANALYZE (REAL MODEL) ====================
-
 predictBtn.addEventListener("click", async () => {
   if (!selectedFile) return;
 
-  // Show loading state
   predictBtn.disabled = true;
   predictBtn.innerHTML =
     '<i class="fas fa-spinner fa-spin"></i> Memuat model AI...';
 
   try {
-    // Load model (if not already loaded)
     await loadModel();
     predictBtn.innerHTML =
       '<i class="fas fa-spinner fa-spin"></i> Menganalisis...';
 
-    // Need a full-size image element for detection
-    // Create a temporary Image from the file
     const img = await loadImageFromFile(selectedFile);
 
-    // Run detection
     const detections = await detect(img);
 
     if (detections.length === 0) {
-      // No detections found
       showToast(
         "Tidak ada sampah terdeteksi. Coba gambar lain dengan pencahayaan lebih baik.",
       );
@@ -307,13 +331,11 @@ predictBtn.addEventListener("click", async () => {
       return;
     }
 
-    // Use the highest confidence detection
     const topDetection = detections[0];
     const classId = topDetection.className;
     const confidence = (topDetection.confidence * 100).toFixed(1);
     const result = getWasteHandling(classId);
 
-    // --- Render result ---
     resultImage.src = previewImage.src;
     resultImage.onload = () => {
       const displayW = resultImage.clientWidth;
@@ -325,12 +347,10 @@ predictBtn.addEventListener("click", async () => {
 
     renderWasteResult(result);
 
-    // Render multi-detect cards if multiple objects
     allDetections = detections;
     selectedDetectIdx = 0;
     renderMultiDetectCards(detections, 0);
 
-    // Show detection summary
     const phrase =
       detections.length > 1
         ? `Ditemukan ${detections.length} objek. Menampilkan hasil dengan keyakinan tertinggi.`
@@ -339,7 +359,6 @@ predictBtn.addEventListener("click", async () => {
           ];
     resultConfidence.textContent = `Akurasi: ${confidence}% — ${phrase}`;
 
-    // --- Save to history ---
     const scan = {
       id: Date.now(),
       image: previewImage.src,
@@ -355,7 +374,6 @@ predictBtn.addEventListener("click", async () => {
 
     updateRecentScans();
 
-    // Scroll to result
     resultSection.style.display = "block";
     resultSection.scrollIntoView({ behavior: "smooth", block: "start" });
   } catch (err) {
@@ -364,12 +382,10 @@ predictBtn.addEventListener("click", async () => {
     showNoResult();
   }
 
-  // Reset predict button
   predictBtn.disabled = false;
   predictBtn.innerHTML = '<i class="fas fa-microchip"></i> Analisis dengan AI';
 });
 
-/** Helper: load an image File into an HTMLImageElement */
 function loadImageFromFile(file) {
   return new Promise((resolve, reject) => {
     const img = new Image();
@@ -379,7 +395,6 @@ function loadImageFromFile(file) {
   });
 }
 
-/** Show result section with placeholder when no detection */
 function showNoResult() {
   resultImage.src = previewImage.src;
 
@@ -399,14 +414,11 @@ function showNoResult() {
   renderWasteResult(noResult);
   resultConfidence.textContent = "Tidak ada objek yang dikenali.";
 
-  // Hide multi-detect
   multiDetect.style.display = "none";
 
   resultSection.style.display = "block";
   resultSection.scrollIntoView({ behavior: "smooth", block: "start" });
 }
-
-// ==================== RECENT SCANS ====================
 
 function updateRecentScans() {
   if (scanHistory.length === 0) {
@@ -426,7 +438,6 @@ function updateRecentScans() {
         <p>${scan.date} · ${scan.action}</p>
       </div>
     `;
-    // Click to re-show that result
     item.addEventListener("click", () => {
       showScanDetail(scan);
     });
@@ -438,7 +449,6 @@ function showScanDetail(scan) {
   const data = getWasteHandling(scan.classId);
   resultImage.src = scan.image;
 
-  // Restore allDetections from scan history
   if (scan.detections && scan.detections.length > 0) {
     allDetections = scan.detections;
     selectedDetectIdx = 0;
@@ -452,7 +462,6 @@ function showScanDetail(scan) {
 
   resultConfidence.textContent = "Hasil dari scan sebelumnya.";
 
-  // Draw bounding boxes if available
   if (scan.detections && scan.detections.length > 0) {
     resultImage.onload = () => {
       const displayW = resultImage.clientWidth;
@@ -474,20 +483,14 @@ function showScanDetail(scan) {
   resultSection.scrollIntoView({ behavior: "smooth", block: "start" });
 }
 
-// ==================== NEW SCAN ====================
-
 newScanBtn.addEventListener("click", () => {
   resultSection.style.display = "none";
-  // Clear canvas overlay
   const ctx = resultCanvas.getContext("2d");
   ctx.clearRect(0, 0, resultCanvas.width, resultCanvas.height);
-  // Hide multi-detect
   multiDetect.style.display = "none";
   allDetections = [];
   document.getElementById("detect").scrollIntoView({ behavior: "smooth" });
 });
-
-// ==================== RECYCLING GUIDES GRID ====================
 
 function renderGuides() {
   guidesGrid.innerHTML = "";
@@ -501,9 +504,7 @@ function renderGuides() {
       <span class="guide-tag">${data.do.slice(0, 2).join(" · ")}</span>
     `;
     card.addEventListener("click", () => {
-      // Scroll to detect and pre-select this class
       document.getElementById("detect").scrollIntoView({ behavior: "smooth" });
-      // Show a toast-like hint
       showToast(
         `Pelajari cara daur ulang ${data.title} dengan melakukan scan sampah!`,
       );
@@ -511,8 +512,6 @@ function renderGuides() {
     guidesGrid.appendChild(card);
   }
 }
-
-// ==================== TOAST (Simple Notification) ====================
 
 function showToast(message) {
   let toast = document.getElementById("toast");
@@ -552,20 +551,16 @@ function showToast(message) {
   }, 3000);
 }
 
-// ==================== NAVBAR TOGGLE (Mobile) ====================
-
 navToggle.addEventListener("click", () => {
   navLinks.classList.toggle("open");
 });
 
-// Close nav on link click (mobile)
 navLinks.querySelectorAll("a").forEach((link) => {
   link.addEventListener("click", () => {
     navLinks.classList.remove("open");
   });
 });
 
-// Active nav link highlight on scroll
 const sections = document.querySelectorAll("section[id], header");
 
 window.addEventListener("scroll", () => {
@@ -585,13 +580,10 @@ window.addEventListener("scroll", () => {
   });
 });
 
-// ==================== MOUNT / INIT ====================
-
 function init() {
   renderGuides();
   updateRecentScans();
 
-  // Pre-load model in background
   loadModel()
     .then(() => {
       console.log("[EcoScan] Model ready");
@@ -605,7 +597,6 @@ function init() {
     });
 }
 
-// Run when DOM is ready
 if (document.readyState === "loading") {
   document.addEventListener("DOMContentLoaded", init);
 } else {

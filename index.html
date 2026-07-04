@@ -5,7 +5,6 @@
         <meta name="viewport" content="width=device-width, initial-scale=1.0" />
         <title>EcoScan – Ubah Sampah Jadi Berkah</title>
 
-        <!-- Google Fonts: Inter -->
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
         <link
@@ -13,7 +12,6 @@
             rel="stylesheet"
         />
 
-        <!-- Font Awesome Icons -->
         <link
             rel="stylesheet"
             href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css"
@@ -22,7 +20,6 @@
         <link rel="stylesheet" href="style.css" />
     </head>
     <body>
-        <!-- ============ HEADER / NAVBAR ============ -->
         <header class="navbar">
             <div class="container nav-container">
                 <a href="#" class="logo">
@@ -44,7 +41,6 @@
             </div>
         </header>
 
-        <!-- ============ HERO / LANDING ============ -->
         <section class="hero" id="home">
             <div class="container hero-container">
                 <div class="hero-content">
@@ -66,7 +62,6 @@
                         </a>
                     </div>
 
-                    <!-- How it works -->
                     <div class="how-it-works">
                         <div class="step">
                             <div class="step-icon">
@@ -110,7 +105,6 @@
             </div>
         </section>
 
-        <!-- ============ DETECTION DASHBOARD ============ -->
         <section class="section detect-section" id="detect">
             <div class="container">
                 <div class="section-header">
@@ -122,7 +116,6 @@
                 </div>
 
                 <div class="detect-grid">
-                    <!-- Left: Upload area -->
                     <div class="upload-card">
                         <div class="upload-zone" id="uploadZone">
                             <i class="fas fa-cloud-upload-alt upload-icon"></i>
@@ -134,17 +127,26 @@
                                 accept="image/*"
                                 hidden
                             />
-                            <button
-                                class="btn btn-primary btn-sm"
-                                id="uploadBtn"
-                            >
-                                <i class="fas fa-folder-open"></i> Pilih File
-                            </button>
+                            <div class="upload-buttons">
+                                <button
+                                    class="btn btn-primary btn-sm"
+                                    id="uploadBtn"
+                                >
+                                    <i class="fas fa-folder-open"></i> Pilih
+                                    File
+                                </button>
+                                <button
+                                    class="btn btn-outline btn-sm camera-btn"
+                                    id="cameraBtn"
+                                    type="button"
+                                >
+                                    <i class="fas fa-camera"></i> Kamera
+                                </button>
+                            </div>
                             <p class="upload-hint">
                                 Format: JPG, PNG, WEBP. Maks 5MB
                             </p>
                         </div>
-                        <!-- Preview -->
                         <div
                             class="upload-preview"
                             id="uploadPreview"
@@ -159,7 +161,35 @@
                             </button>
                         </div>
 
-                        <!-- Predict button -->
+                        <!-- Camera view -->
+                        <div
+                            class="camera-view"
+                            id="cameraView"
+                            style="display: none"
+                        >
+                            <video
+                                id="cameraVideo"
+                                autoplay
+                                playsinline
+                            ></video>
+                            <div class="camera-actions">
+                                <button
+                                    class="btn btn-primary btn-sm"
+                                    id="captureBtn"
+                                    type="button"
+                                >
+                                    <i class="fas fa-circle"></i> Ambil Foto
+                                </button>
+                                <button
+                                    class="btn btn-outline btn-sm"
+                                    id="closeCameraBtn"
+                                    type="button"
+                                >
+                                    <i class="fas fa-times"></i> Batal
+                                </button>
+                            </div>
+                        </div>
+
                         <button
                             class="btn btn-primary predict-btn"
                             id="predictBtn"
@@ -169,11 +199,9 @@
                         </button>
                     </div>
 
-                    <!-- Right: Recent Scans -->
                     <div class="recent-card">
                         <h3><i class="fas fa-history"></i> Riwayat Scan</h3>
                         <div class="recent-scans" id="recentScans">
-                            <!-- populated by JS -->
                             <p class="empty-state">
                                 Belum ada scan. Mulai deteksi sekarang!
                             </p>
@@ -183,7 +211,6 @@
             </div>
         </section>
 
-        <!-- ============ CLASSIFICATION RESULT ============ -->
         <section
             class="section result-section"
             id="result"
@@ -199,7 +226,6 @@
                 </div>
 
                 <div class="result-grid">
-                    <!-- Image & label -->
                     <div class="result-image-card">
                         <img id="resultImage" alt="Analyzed waste" />
                         <div class="result-label" id="resultLabel">
@@ -210,7 +236,6 @@
                             </div>
                         </div>
 
-                        <!-- Multi-object detection cards -->
                         <div
                             class="multi-detect"
                             id="multiDetect"
@@ -227,13 +252,11 @@
                         </div>
                     </div>
 
-                    <!-- Tutorial sidebar -->
                     <div class="result-tips-card">
                         <h3>
                             <i class="fas fa-lightbulb"></i> Panduan Lengkap
                         </h3>
 
-                        <!-- Deskripsi -->
                         <div class="tip-section">
                             <h4 class="tip-section-title">
                                 <i class="fas fa-info-circle"></i> Apa Itu?
@@ -243,7 +266,6 @@
                             </p>
                         </div>
 
-                        <!-- Penjelasan -->
                         <div class="tip-section">
                             <h4 class="tip-section-title">
                                 <i class="fas fa-book-open"></i> Penjelasan
@@ -253,7 +275,6 @@
                             </p>
                         </div>
 
-                        <!-- Step by step -->
                         <div class="tip-section">
                             <h4 class="tip-section-title">
                                 <i class="fas fa-list-ol"></i> Panduan Langkah
@@ -262,7 +283,6 @@
                             <ol class="step-list" id="stepList"></ol>
                         </div>
 
-                        <!-- Mengapa penting -->
                         <div class="tip-section tip-important">
                             <h4 class="tip-section-title">
                                 <i
@@ -274,7 +294,6 @@
                             <p id="resultWhyImportant"></p>
                         </div>
 
-                        <!-- Fakta menarik -->
                         <div class="tip-section tip-fun">
                             <h4 class="tip-section-title">
                                 <i
@@ -286,7 +305,6 @@
                             <p id="resultFunFact"></p>
                         </div>
 
-                        <!-- Dilakukan / Dihindari -->
                         <div class="tips-lists">
                             <div class="tips-do">
                                 <h4>
@@ -318,7 +336,6 @@
             </div>
         </section>
 
-        <!-- ============ RECYCLING GUIDES ============ -->
         <section class="section guides-section" id="guides">
             <div class="container">
                 <div class="section-header">
@@ -329,13 +346,10 @@
                     </p>
                 </div>
 
-                <div class="guides-grid" id="guidesGrid">
-                    <!-- populated by JS -->
-                </div>
+                <div class="guides-grid" id="guidesGrid"></div>
             </div>
         </section>
 
-        <!-- ============ FOOTER ============ -->
         <footer class="footer">
             <div class="container footer-container">
                 <div class="footer-brand">
@@ -358,8 +372,6 @@
             </div>
         </footer>
 
-        <!-- ============ SCRIPTS ============ -->
-        <!-- TensorFlow.js -->
         <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js"></script>
 
         <script src="ResultPredict.js"></script>

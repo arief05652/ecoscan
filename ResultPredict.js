@@ -267,7 +267,6 @@ const wasteHandlingTips = {
   },
 };
 
-// Fungsi untuk menampilkan tips
 function getWasteHandling(classId) {
   return (
     wasteHandlingTips[classId] || {
