@@ -11,7 +11,8 @@ const CLASS_NAMES = [
   "plastic_recycle",
 ];
 
-const CONFIDENCE_THRESHOLD = 0.35;
+const CONFIDENCE_THRESHOLD = 0.45;
+const NMS_IOU_THRESHOLD = 0.5;
 
 let model = null;
 let modelLoading = false;
@@ -181,7 +182,52 @@ function postprocessOutput(outputTensor, preprocInfo) {
     console.log("[EcoScan] Top detection:", detections[0]);
   }
 
-  return detections;
+  // Terapkan NMS untuk menghapus bounding box yang tumpang tindih
+  return nonMaxSuppression(detections, NMS_IOU_THRESHOLD);
+}
+
+/**
+ * Non-Maximum Suppression: hapus box yang overlap berlebihan
+ * dengan box ber-confidence lebih tinggi (kelas yang sama).
+ */
+function nonMaxSuppression(detections, iouThreshold) {
+  if (detections.length <= 1) return detections;
+
+  // Urutkan berdasarkan confidence descending
+  const sorted = [...detections].sort((a, b) => b.confidence - a.confidence);
+  const result = [];
+
+  while (sorted.length > 0) {
+    const best = sorted.shift();
+    result.push(best);
+
+    // Hapus deteksi lain yang overlap dengan best (kelas SAMA saja)
+    for (let i = sorted.length - 1; i >= 0; i--) {
+      if (sorted[i].classId !== best.classId) continue;
+      const iou = calculateIoU(best, sorted[i]);
+      if (iou > iouThreshold) {
+        sorted.splice(i, 1);
+      }
+    }
+  }
+
+  return result;
+}
+
+function calculateIoU(a, b) {
+  const x1 = Math.max(a.x1, b.x1);
+  const y1 = Math.max(a.y1, b.y1);
+  const x2 = Math.min(a.x2, b.x2);
+  const y2 = Math.min(a.y2, b.y2);
+  const interWidth = Math.max(0, x2 - x1);
+  const interHeight = Math.max(0, y2 - y1);
+  const interArea = interWidth * interHeight;
+
+  const areaA = a.width * a.height;
+  const areaB = b.width * b.height;
+  const unionArea = areaA + areaB - interArea;
+
+  return unionArea > 0 ? interArea / unionArea : 0;
 }
 
 async function detect(imageElement) {
@@ -260,10 +306,28 @@ function drawDetections(canvas, imageElement, detections) {
     const textMetrics = ctx.measureText(label);
     const textH = 22;
     const textW = textMetrics.width + 10;
+
+    // Gambar label di dalam box jika box cukup besar, atau di atas jika ada ruang
+    let labelX = x;
+    let labelY = y - textH;
+
+    // Jika label berada di luar canvas (atas), taruh di dalam box
+    if (labelY < 0) {
+      labelY = y;
+    }
+    // Jika label berada di luar canvas (bawah/kanan), sesuaikan
+    if (labelY + textH > displayH) {
+      labelY = y - textH;
+    }
+    if (labelX + textW > displayW) {
+      labelX = displayW - textW;
+    }
+    if (labelX < 0) labelX = 0;
+
     ctx.fillStyle = color;
-    ctx.fillRect(x, y - textH, textW, textH);
+    ctx.fillRect(labelX, labelY, textW, textH);
 
     ctx.fillStyle = "#fff";
-    ctx.fillText(label, x + 5, y - 6);
+    ctx.fillText(label, labelX + 5, labelY + 15);
   });
 }
